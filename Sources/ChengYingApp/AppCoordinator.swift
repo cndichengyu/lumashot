@@ -91,6 +91,15 @@ public final class AppCoordinator {
         pinnedManager.onAnnotatePinned = { [weak self] cg, title in
             self?.openAnnotationEditor(image: cg, title: title)
         }
+        pinnedManager.onOCRPinned = { [weak self] cg in
+            Task { await self?.performOCR(on: cg) }
+        }
+        pinnedManager.onSavePinned = { [weak self] cg, title in
+            self?.saveCGImageWithPanel(cg, suggestedName: title)
+        }
+        pinnedManager.onToast = { [weak self] msg in
+            self?.showToast(msg)
+        }
         pinnedManager.onStateChanged = { [weak self] in
             self?.menuBar?.rebuildMenu()
         }
@@ -154,6 +163,7 @@ public final class AppCoordinator {
         case .captureTextOCR: startAllInOne(initialMode: .ocr)
         case .selfTimer: startSelfTimer(seconds: settingsStore.settings.selfTimerSeconds)
         case .recordScreen: startAllInOne(initialMode: .record)
+        case .pinFromClipboard: pinFromClipboard()
         case .openHistory: showHistory()
         case .toggleDesktopIcons: toggleDesktopIcons()
         case .restoreRecentlyClosed: restoreRecentlyClosedOverlay()
@@ -232,6 +242,50 @@ public final class AppCoordinator {
         case .cancelled:
             break
 
+        case .colorPicked(let text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            SoundEffectPlayer.playCopy(enabled: settingsStore.settings.playSounds)
+            showToast("已复制色值：\(text)")
+
+        case .directCopy(let image, let appKitRect, let displayID):
+            settingsStore.settings.lastSelection = LastSelectionRecord(appKitRect: appKitRect, displayID: displayID)
+            menuBar?.rebuildMenu()
+            recordScreenshotInHistory(image)
+            ImageExporter.copyToPasteboard(image: image)
+            SoundEffectPlayer.playCopy(enabled: settingsStore.settings.playSounds)
+            if settingsStore.settings.autoSaveAfterCapture {
+                saveCGImageToExportFolder(image)
+            }
+            showToast("已复制到剪贴板")
+
+        case .directPin(let image, let appKitRect, let displayID):
+            settingsStore.settings.lastSelection = LastSelectionRecord(appKitRect: appKitRect, displayID: displayID)
+            menuBar?.rebuildMenu()
+            let title = recordScreenshotInHistory(image)?.title ?? "澄影贴图"
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+            pinnedManager.pin(image: image, title: title, atAppKitRect: appKitRect)
+
+        case .directSave(let image, let appKitRect, let displayID):
+            settingsStore.settings.lastSelection = LastSelectionRecord(appKitRect: appKitRect, displayID: displayID)
+            menuBar?.rebuildMenu()
+            recordScreenshotInHistory(image)
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+            saveCGImageToExportFolder(image)
+
+        case .directAnnotate(let baseImage, let layers, let appKitRect, let displayID):
+            settingsStore.settings.lastSelection = LastSelectionRecord(appKitRect: appKitRect, displayID: displayID)
+            menuBar?.rebuildMenu()
+            let title = settingsStore.settings.formattedFilename(ext: "").trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            let project: ChengYingProject? = ImageExporter.pngData(from: baseImage).map { png in
+                ChengYingProject(title: title, baseImagePNGData: png, layers: layers)
+            }
+            openAnnotationEditor(image: baseImage, title: title, project: project)
+
+        case .directOCR(let image):
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+            Task { await performOCR(on: image) }
+
         case .fullscreen(let displayID):
             captureFullscreen(displayID: displayID)
 
@@ -265,6 +319,59 @@ public final class AppCoordinator {
                 captureFullscreen(displayID: displayID)
             case .window:
                 break
+            }
+        }
+    }
+
+    @discardableResult
+    private func recordScreenshotInHistory(_ image: CGImage, titlePrefix: String? = nil) -> CaptureItem? {
+        let settings = settingsStore.settings
+        let title = titlePrefix ?? settings.formattedFilename(ext: "").trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let project = settings.autoSaveChengYingProjects
+            ? ImageExporter.pngData(from: image).map { ChengYingProject(title: title, baseImagePNGData: $0) }
+            : nil
+        return try? historyStore.addScreenshot(
+            image: image,
+            title: title,
+            format: settings.imageFormat,
+            quality: settings.jpegQuality,
+            project: project
+        )
+    }
+
+    private func saveCGImageToExportFolder(_ image: CGImage) {
+        let settings = settingsStore.settings
+        let dir = URL(fileURLWithPath: settings.exportDirectoryPath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let filename = settings.formattedFilename(ext: settings.imageFormat.fileExtension)
+        let dest = dir.appendingPathComponent(filename)
+        do {
+            try ImageExporter.write(image: image, to: dest, format: settings.imageFormat, quality: settings.jpegQuality)
+            showToast("已保存到 \(dir.lastPathComponent)/\(filename)")
+        } catch {
+            showToast("保存失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func saveCGImageWithPanel(_ image: CGImage, suggestedName: String) {
+        let settings = settingsStore.settings
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(suggestedName).\(settings.imageFormat.fileExtension)"
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic]
+        if panel.runModal() == .OK, let url = panel.url {
+            let ext = url.pathExtension.lowercased()
+            let fmt: ImageExportFormat
+            switch ext {
+            case "jpg", "jpeg": fmt = .jpeg
+            case "tiff", "tif": fmt = .tiff
+            case "heic": fmt = .heic
+            default: fmt = .png
+            }
+            do {
+                try ImageExporter.write(image: image, to: url, format: fmt, quality: settings.jpegQuality)
+                showToast("已保存：\(url.lastPathComponent)")
+            } catch {
+                showToast("保存失败：\(error.localizedDescription)")
             }
         }
     }
@@ -825,16 +932,16 @@ public final class AppCoordinator {
     }
 
     public func pinFromClipboard() {
-        let pb = NSPasteboard.general
-        if let img = NSImage(pasteboard: pb),
-           let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            pinnedManager.pin(image: cg, title: "剪贴板贴图")
-            return
-        }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
-        if panel.runModal() == .OK, let url = panel.url, let cg = ImageExporter.loadCGImage(from: url) {
-            pinnedManager.pin(image: cg, title: url.lastPathComponent)
+        switch pinnedManager.pinFromClipboard() {
+        case .pinnedImage:
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+        case .pinnedColor(let hex):
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+            showToast("已贴出色卡：\(hex)")
+        case .pinnedText:
+            SoundEffectPlayer.playShutter(enabled: settingsStore.settings.playSounds)
+        case .empty:
+            showToast("剪贴板为空（支持贴图图片、色值或文本）")
         }
     }
 

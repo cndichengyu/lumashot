@@ -10,6 +10,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Sendabl
     case captureTextOCR
     case selfTimer
     case recordScreen
+    case pinFromClipboard
     case openHistory
     case toggleDesktopIcons
     case restoreRecentlyClosed
@@ -29,6 +30,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Sendabl
         case .captureTextOCR: return "识别文字 (OCR)"
         case .selfTimer: return "定时截图"
         case .recordScreen: return "录制屏幕"
+        case .pinFromClipboard: return "贴图剪贴板"
         case .openHistory: return "捕获历史"
         case .toggleDesktopIcons: return "隐藏 / 显示桌面图标"
         case .restoreRecentlyClosed: return "恢复最近关闭的浮层"
@@ -76,6 +78,7 @@ public struct ShortcutBinding: Codable, Equatable, Hashable, Sendable {
         .captureTextOCR: ShortcutBinding(keyCode: 19, modifiers: cmdFlag | shiftFlag, keyDisplay: "2"), // ⇧⌘2
         .selfTimer: ShortcutBinding(keyCode: 17, modifiers: cmdFlag | shiftFlag, keyDisplay: "T"),      // ⇧⌘T
         .recordScreen: ShortcutBinding(keyCode: 22, modifiers: cmdFlag | shiftFlag, keyDisplay: "6"),   // ⇧⌘6
+        .pinFromClipboard: ShortcutBinding(keyCode: 35, modifiers: cmdFlag | optionFlag, keyDisplay: "P"), // ⌥⌘P
         .openHistory: ShortcutBinding(keyCode: 4, modifiers: cmdFlag | shiftFlag, keyDisplay: "H"),     // ⇧⌘H
         .toggleDesktopIcons: ShortcutBinding(keyCode: 2, modifiers: cmdFlag | optionFlag, keyDisplay: "D"), // ⌥⌘D
         .restoreRecentlyClosed: ShortcutBinding(keyCode: 15, modifiers: cmdFlag | shiftFlag, keyDisplay: "R"), // ⇧⌘R
@@ -238,7 +241,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var jpegQuality: Double = 0.90
     public var retinaScale2x: Bool = true
     public var showQuickAccessAfterCapture: Bool = true
-    public var autoCopyAfterCapture: Bool = false
+    public var autoCopyAfterCapture: Bool = true
     public var autoSaveAfterCapture: Bool = false
 
     // Tab 2: Shortcuts
@@ -262,7 +265,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // Tab 5: Screenshots
     public var showCrosshair: Bool = true
     public var showMagnifier: Bool = true
-    public var freezeScreen: Bool = false
+    public var freezeScreen: Bool = true
     public var showCursorInScreenshots: Bool = false
     public var selfTimerSeconds: Int = 5
     public var autoHideDesktopIconsForScreenshots: Bool = false

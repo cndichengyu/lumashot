@@ -102,7 +102,7 @@ public final class MenuBarController: NSObject {
         menu.addItem(makeItem(title: "录制屏幕", symbol: "record.circle", shortcutAction: .recordScreen, action: #selector(triggerRecordScreen)))
         menu.addItem(makeItem(title: "打开图片或工程标注…", symbol: "pencil.and.outline", action: #selector(openAnnotateFromFile)))
         menu.addItem(makeItem(title: "在演播室中打开视频…", symbol: "film", action: #selector(openStudioFromFile)))
-        menu.addItem(makeItem(title: "从剪贴板贴图置顶", symbol: "pin.fill", action: #selector(pinFromClipboard)))
+        menu.addItem(makeItem(title: "从剪贴板贴图置顶", symbol: "pin.fill", shortcutAction: .pinFromClipboard, action: #selector(pinFromClipboard)))
         menu.addItem(makeItem(title: "捕获历史…", symbol: "clock.arrow.circlepath", shortcutAction: .openHistory, action: #selector(openHistory)))
 
         let restoreItem = makeItem(title: "恢复最近关闭的浮层", symbol: "arrow.counterclockwise.circle", shortcutAction: .restoreRecentlyClosed, action: #selector(restoreRecentlyClosed))

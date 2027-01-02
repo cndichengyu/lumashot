@@ -1451,6 +1451,12 @@ private struct ShortcutRecorderButton: View {
         .onDisappear { stopListening() }
     }
 
+    private static let functionKeyNames: [UInt16: String] = [
+        122: "F1", 120: "F2", 99: "F3", 118: "F4",
+        96: "F5", 97: "F6", 98: "F7", 100: "F8",
+        101: "F9", 109: "F10", 103: "F11", 111: "F12"
+    ]
+
     private func startListening() {
         stopListening()
         holder.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -1459,14 +1465,16 @@ private struct ShortcutRecorderButton: View {
                 return nil
             }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            guard !flags.isEmpty else { return nil }
+            let fnName = Self.functionKeyNames[event.keyCode]
+            // Allow single Function Keys (F1-F12) without modifiers, or any modifier shortcut
+            guard !flags.isEmpty || fnName != nil else { return nil }
             var mods: UInt32 = 0
             if flags.contains(.command) { mods |= ShortcutBinding.cmdFlag }
             if flags.contains(.shift) { mods |= ShortcutBinding.shiftFlag }
             if flags.contains(.option) { mods |= ShortcutBinding.optionFlag }
             if flags.contains(.control) { mods |= ShortcutBinding.controlFlag }
             let char = (event.charactersIgnoringModifiers ?? "").uppercased()
-            let label = char.isEmpty ? "K\(event.keyCode)" : char
+            let label = fnName ?? (char.isEmpty ? "K\(event.keyCode)" : char)
             let newBinding = ShortcutBinding(keyCode: UInt32(event.keyCode), modifiers: mods, keyDisplay: label)
             stopListening()
             onRecorded(newBinding)

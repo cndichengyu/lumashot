@@ -9,7 +9,7 @@ public final class HotkeyManager {
     private var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
     private var idToAction: [UInt32: ShortcutAction] = [:]
     private var eventHandlerRef: EventHandlerRef?
-    private let signature: OSType = 0x4C554D41 // 'LUMA'
+    private let signature: OSType = 0x43485947 // 'CHYG'
 
     public var onActionTriggered: ((ShortcutAction) -> Void)?
 
